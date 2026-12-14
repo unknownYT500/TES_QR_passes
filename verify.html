@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TES QR Entry Pass Verifier</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --valid-bg: #064e3b;
+      --valid-border: #10b981;
+      --valid-text: #34d399;
+      --invalid-bg: #450a0a;
+      --invalid-border: #ef4444;
+      --invalid-text: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 60%);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 640px;
+    }
+
+    .header {
+      margin-bottom: 24px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 16px;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      filter: brightness(1.08);
+    }
+
+    .secondary-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .result {
+      border-radius: 14px;
+      padding: 18px;
+      border: 1px solid var(--border);
+      display: none;
+    }
+
+    .result.valid {
+      display: block;
+      background: var(--valid-bg);
+      border-color: var(--valid-border);
+    }
+
+    .result.invalid {
+      display: block;
+      background: var(--invalid-bg);
+      border-color: var(--invalid-border);
+    }
+
+    .result-status {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .valid .result-status { color: var(--valid-text); }
+    .invalid .result-status { color: var(--invalid-text); }
+
+    .result-name {
+      font-size: 22px;
+      font-weight: 700;
+      margin: 0 0 10px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .meta-item span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    details {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    summary {
+      cursor: pointer;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .ticket-list {
+      margin-top: 10px;
+      max-height: 220px;
+      overflow-y: auto;
+      display: grid;
+      gap: 6px;
+    }
+
+    .ticket-chip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .ticket-chip code {
+      color: var(--accent);
+      font-family: Consolas, "Courier New", monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="badge">TES • Check-In Desk</div>
+      <h1>QR Entry Pass Verifier</h1>
+      <p class="subtitle" id="event-subtitle">Paste or type a scanned Ticket ID to check entry validity.</p>
+    </div>
+
+    <div class="panel">
+      <form id="verify-form" class="input-row">
+        <input
+          id="ticket-input"
+          type="text"
+          placeholder="e.g. TES-2026-XXXXXXXXXX"
+          autocomplete="off"
+          required
+        />
+        <button type="submit">Verify ID</button>
+      </form>
+
+      <div class="toolbar">
+        <span id="registry-status">Loading ticket registry...</span>
+        <label style="cursor:pointer;">
+          <input id="manifest-file" type="file" accept=".json" style="display:none;" />
+          <span class="secondary-btn" style="display:inline-block;">Load custom manifest.json</span>
+        </label>
+      </div>
+    </div>
+
+    <div id="result-box" class="result" aria-live="polite"></div>
+
+    <div class="panel">
+      <details>
+        <summary>Registered Ticket IDs (click any to test)</summary>
+        <div id="ticket-list" class="ticket-list"></div>
+      </details>
+    </div>
+  </div>
+
+  <!-- EMBEDDED_MANIFEST_START -->
+  <script id="embedded-manifest" type="application/json">
+{
+  "event": "TES Tech Summit 2026",
+  "stats": {
+    "total_rows": 33,
+    "valid_count": 26,
+    "skipped_blank": 3,
+    "skipped_incomplete": 0,
+    "skipped_duplicates": 4
+  },
+  "tickets": {
+    "TES-2026-E28DB4A00B": {
+      "name": "Aarav Sharma",
+      "email": "aarav.sharma@example.test",
+      "year": "1",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-EEB97ABCE9": {
+      "name": "Priya Nair",
+      "email": "priya.nair@example.test",
+      "year": "2",
+      "branch": "ECE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-57AA204161": {
+      "name": "Rohan Verma",
+      "email": "rohan.verma@example.test",
+      "year": "1",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-0EABD3F4BF": {
+      "name": "Ananya Iyer",
+      "email": "ananya.iyer@example.test",
+      "year": "3",
+      "branch": "IT",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-CCEF9368D5": {
+      "name": "Kabir Mehta",
+      "email": "kabir.mehta@example.test",
+      "year": "2",
+      "branch": "ME",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-C33D746A05": {
+      "name": "Diya Kulkarni",
+      "email": "diya.kulkarni@example.test",
+      "year": "1",
+      "branch": "AI&DS",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-388C22E5D9": {
+      "name": "Vikramaditya Rajagopalan",
+      "email": "vikram.rajagopalan@example.test",
+      "year": "4",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-2D7EDB38C4": {
+      "name": "Siddharth Joshi",
+      "email": "siddharth.joshi@example.test",
+      "year": "2",
+      "branch": "EE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-C1F535897C": {
+      "name": "Meera Krishnan",
+      "email": "meera.krishnan@example.test",
+      "year": "1",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-D5EC099591": {
+      "name": "Arjun Deshmukh",
+      "email": "arjun.deshmukh@example.test",
+      "year": "3",
+      "branch": "ECE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-53B5E3A5B2": {
+      "name": "Sneha Patel",
+      "email": "sneha.patel@example.test",
+      "year": "2",
+      "branch": "IT",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-0CB3716DB5": {
+      "name": "Ishaan Gupta",
+      "email": "ishaan.gupta@example.test",
+      "year": "1",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-73B072720D": {
+      "name": "Tanvi Chawla",
+      "email": "tanvi.chawla@example.test",
+      "year": "3",
+      "branch": "AI&DS",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-595025732D": {
+      "name": "Aditya Banerjee",
+      "email": "aditya.banerjee@example.test",
+      "year": "4",
+      "branch": "ME",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-A12DE78225": {
+      "name": "Neha Choudhary",
+      "email": "neha.choudhary@example.test",
+      "year": "2",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-2C96511B1E": {
+      "name": "Rhea Menon",
+      "email": "rhea.menon@example.test",
+      "year": "1",
+      "branch": "ECE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-2AB2D15A0D": {
+      "name": "Karan Malhotra",
+      "email": "karan.malhotra@example.test",
+      "year": "3",
+      "branch": "EE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-21F17CFB88": {
+      "name": "Devika Subramanian",
+      "email": "devika.subramanian@example.test",
+      "year": "2",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-B1C7F59B22": {
+      "name": "Varun Sengupta",
+      "email": "varun.sengupta@example.test",
+      "year": "1",
+      "branch": "IT",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-85C88E6ED3": {
+      "name": "Pooja Reddy",
+      "email": "pooja.reddy@example.test",
+      "year": "4",
+      "branch": "ECE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-CE817428C1": {
+      "name": "Nikhil Agarwal",
+      "email": "nikhil.agarwal@example.test",
+      "year": "2",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-680A1E2C5F": {
+      "name": "Shruti Kulkarni",
+      "email": "shruti.kulkarni@example.test",
+      "year": "3",
+      "branch": "AI&DS",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-FFD221E514": {
+      "name": "Harshvardhan Tiwari",
+      "email": "harsh.tiwari@example.test",
+      "year": "1",
+      "branch": "ME",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-6283804B3B": {
+      "name": "Zoya Khan",
+      "email": "zoya.khan@example.test",
+      "year": "2",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-471267C725": {
+      "name": "Manav Bhatia",
+      "email": "manav.bhatia@example.test",
+      "year": "3",
+      "branch": "ECE",
+      "event": "TES Tech Summit 2026"
+    },
+    "TES-2026-960F65F3BB": {
+      "name": "Aishwarya Venkataraman",
+      "email": "aishwarya.v@example.test",
+      "year": "4",
+      "branch": "CSE",
+      "event": "TES Tech Summit 2026"
+    }
+  }
+}
+  </script>
+  <!-- EMBEDDED_MANIFEST_END -->
+
+  <script>
+    let registry = { event: "TES Tech Summit 2026", tickets: {} };
+
+    const inputEl = document.getElementById("ticket-input");
+    const formEl = document.getElementById("verify-form");
+    const resultEl = document.getElementById("result-box");
+    const statusEl = document.getElementById("registry-status");
+    const subtitleEl = document.getElementById("event-subtitle");
+    const listEl = document.getElementById("ticket-list");
+    const fileInputEl = document.getElementById("manifest-file");
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function loadEmbeddedManifest() {
+      const scriptEl = document.getElementById("embedded-manifest");
+      if (!scriptEl) return;
+      try {
+        registry = JSON.parse(scriptEl.textContent);
+        renderRegistryMeta();
+      } catch (err) {
+        statusEl.textContent = "Failed to parse embedded manifest.";
+      }
+    }
+
+    function renderRegistryMeta() {
+      const tickets = registry.tickets || {};
+      const entries = Object.entries(tickets);
+      statusEl.textContent = `${entries.length} valid passes loaded`;
+      if (registry.event) {
+        subtitleEl.textContent = `Event: ${registry.event} — Paste or type a scanned Ticket ID.`;
+      }
+
+      listEl.innerHTML = "";
+      if (entries.length === 0) {
+        listEl.innerHTML = "<div style='padding:8px;'>No tickets loaded yet. Run generate_passes.py or load passes/manifest.json.</div>";
+        return;
+      }
+
+      for (const [id, info] of entries) {
+        const chip = document.createElement("div");
+        chip.className = "ticket-chip";
+        chip.innerHTML = `<span>${escapeHtml(info.name)} (${escapeHtml(info.branch)})</span><code>${escapeHtml(id)}</code>`;
+        chip.addEventListener("click", () => {
+          inputEl.value = id;
+          verifyTicket(id);
+        });
+        listEl.appendChild(chip);
+      }
+    }
+
+    function verifyTicket(rawId) {
+      const normalized = rawId.trim().toUpperCase();
+      const tickets = registry.tickets || {};
+      const record = tickets[normalized];
+
+      if (record) {
+        resultEl.className = "result valid";
+        resultEl.innerHTML = `
+          <div class="result-status">VALID ENTRY PASS</div>
+          <div class="result-name">${escapeHtml(record.name)}</div>
+          <div class="meta-grid">
+            <div class="meta-item"><span>Ticket ID</span><strong>${escapeHtml(normalized)}</strong></div>
+            <div class="meta-item"><span>Event</span><strong>${escapeHtml(record.event)}</strong></div>
+            <div class="meta-item"><span>Year</span><strong>Year ${escapeHtml(record.year)}</strong></div>
+            <div class="meta-item"><span>Branch</span><strong>${escapeHtml(record.branch)}</strong></div>
+          </div>
+        `;
+      } else {
+        resultEl.className = "result invalid";
+        resultEl.innerHTML = `
+          <div class="result-status">INVALID TICKET ID</div>
+          <p style="margin:0;"><code>${escapeHtml(normalized || "(empty)")}</code> is not in the registered pass list.</p>
+        `;
+      }
+    }
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      verifyTicket(inputEl.value);
+    });
+
+    fileInputEl.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          registry = JSON.parse(reader.result);
+          renderRegistryMeta();
+          resultEl.className = "result";
+          resultEl.innerHTML = "";
+        } catch (err) {
+          alert("Invalid JSON manifest file.");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    loadEmbeddedManifest();
+
+    const params = new URLSearchParams(window.location.search);
+    const initialId = params.get("id");
+    if (initialId) {
+      inputEl.value = initialId;
+      verifyTicket(initialId);
+    }
+  </script>
+</body>
+</html>
